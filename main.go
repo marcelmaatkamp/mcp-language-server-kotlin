@@ -17,15 +17,16 @@ import (
 	"github.com/mark3labs/mcp-go/server"
 )
 
-const lspInitializationTimeout = 20 * time.Second
+const defaultLSPInitializationTimeout = 120 * time.Second
 
 // Create a logger for the core component
 var coreLogger = logging.NewLogger(logging.Core)
 
 type config struct {
-	workspaceDir string
-	lspCommand   string
-	lspArgs      []string
+	workspaceDir             string
+	lspCommand               string
+	lspArgs                  []string
+	lspInitializationTimeout time.Duration
 }
 
 type mcpServer struct {
@@ -41,8 +42,18 @@ type mcpServer struct {
 
 func parseConfig() (*config, error) {
 	cfg := &config{}
+	initTimeout := defaultLSPInitializationTimeout
+	if envTimeout := os.Getenv("LSP_INITIALIZATION_TIMEOUT"); envTimeout != "" {
+		parsed, err := time.ParseDuration(envTimeout)
+		if err != nil {
+			return nil, fmt.Errorf("invalid LSP_INITIALIZATION_TIMEOUT %q: %w", envTimeout, err)
+		}
+		initTimeout = parsed
+	}
+
 	flag.StringVar(&cfg.workspaceDir, "workspace", "", "Path to workspace directory")
 	flag.StringVar(&cfg.lspCommand, "lsp", "", "LSP command to run (args should be passed after --)")
+	flag.DurationVar(&cfg.lspInitializationTimeout, "lsp-init-timeout", initTimeout, "Maximum time to wait for the language server initialize handshake (can also be set with LSP_INITIALIZATION_TIMEOUT, e.g. 120s or 2m)")
 	flag.Parse()
 
 	// Get remaining args after -- as LSP arguments
@@ -107,7 +118,8 @@ func (s *mcpServer) initializeLSP() error {
 	s.lspClient = client
 	s.workspaceWatcher = watcher.NewWorkspaceWatcher(client)
 
-	initCtx, cancelInit := context.WithTimeout(s.ctx, lspInitializationTimeout)
+	coreLogger.Info("Initializing LSP with timeout %s", s.config.lspInitializationTimeout)
+	initCtx, cancelInit := context.WithTimeout(s.ctx, s.config.lspInitializationTimeout)
 	defer cancelInit()
 
 	initResult, err := client.InitializeLSPClient(initCtx, s.config.workspaceDir)

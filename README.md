@@ -157,6 +157,8 @@ This is an [MCP](https://modelcontextprotocol.io/introduction) server that runs 
 </details>
 <details>
   <summary>Other</summary>
+
+- Slow language servers can increase the initialization handshake wait with `--lsp-init-timeout 2m` or `LSP_INITIALIZATION_TIMEOUT=2m`; see [LSP initialization timeout](#lsp-initialization-timeout).
   <div>
     <p>I have only tested this repo with the servers above but it should be compatible with many more. Note:</p>
     <ul>
@@ -183,6 +185,39 @@ This codebase makes use of edited code from [gopls](https://go.googlesource.com/
 [mcp-go](https://github.com/mark3labs/mcp-go) is used for MCP communication. Thank you for your service.
 
 This is beta software. Please let me know by creating an issue if you run into any problems or have suggestions of any kind.
+
+### LSP initialization timeout
+
+Some language servers need more than a few seconds to answer the initial
+`initialize` request, especially on the first run of large Gradle/Kotlin, C++,
+or monorepo workspaces while dependencies and indexes are being prepared. The
+MCP server waits up to `120s` by default for that handshake.
+
+You can override this per server with the `-lsp-init-timeout` flag:
+
+```json
+{
+  "mcpServers": {
+    "kotlin-lsp": {
+      "command": "mcp-language-server",
+      "args": [
+        "--workspace", "/path/to/workspace",
+        "--lsp", "kotlin-language-server",
+        "--lsp-init-timeout", "2m"
+      ]
+    }
+  }
+}
+```
+
+The same value can also be provided through the `LSP_INITIALIZATION_TIMEOUT`
+environment variable, using Go duration syntax such as `60s`, `2m`, or `1m30s`.
+The command-line flag takes precedence over the default/env-derived value.
+Because arguments after `--` are passed through to the language server, `--lsp-init-timeout` must appear before `--` when you use passthrough LSP arguments.
+
+If MCP tool calls still time out before the LSP is ready, also check your MCP
+client's own startup/tool-call timeout settings; those are separate from this
+server-side LSP initialization timeout.
 
 ## Contributing
 
